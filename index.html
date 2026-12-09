@@ -80,6 +80,7 @@ video{width:100%;border-radius:12px;margin-top:8px;background:#000}
 <p>Để vào học, hãy nhập tên và <b>đồng ý chia sẻ & quay màn hình</b>. Giáo viên sẽ xem lại để biết bạn đã học và làm những gì. Khi thoát web, video sẽ tự dừng và tự lưu về máy để bạn gửi cho giáo viên.</p>
 <input id="inName" placeholder="Họ và tên của bạn" maxlength="40">
 <p class="mu" style="margin:12px 0">Bấm nút bên dưới nghĩa là bạn đồng ý cho quay màn hình lúc học và gửi cho giáo viên. Trình duyệt sẽ hiện hộp xác nhận: chọn <b>Chia sẻ</b> là web tự bắt đầu quay.</p>
+<div id="mobBox" class="fb hide"><b>📱 Điện thoại không cho web tự quay màn hình.</b><br>Hãy tự bật quay màn hình có sẵn của máy trước khi vào:<br>• iPhone: vuốt mở Trung tâm điều khiển → bấm nút ⏺ Ghi màn hình.<br>• Android: vuốt thanh trạng thái xuống → bấm "Ghi màn hình".<br>Khi xong, bấm Thoát trên web, dừng quay rồi gửi video + file nhật ký cho giáo viên.<label style="display:flex;gap:8px;margin-top:8px"><input type="checkbox" id="inMob" style="width:auto"> Tôi đã bật quay màn hình của điện thoại.</label></div>
 <div class="row"><button id="bGo">Đồng ý & vào học ✨</button><button class="g" id="bAdm0">Tôi là giáo viên</button></div>
 <p class="mu" id="stMsg"></p></div></div>
 
@@ -99,6 +100,7 @@ video{width:100%;border-radius:12px;margin-top:8px;background:#000}
 
 <script>
 const $=s=>document.querySelector(s),esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const MOB=!(navigator.mediaDevices&&navigator.mediaDevices.getDisplayMedia);addEventListener("DOMContentLoaded",()=>MOB&&$("#mobBox").classList.remove("hide"));
 let db,assets,uid="anon",name="",sid="s"+Date.now().toString(36)+Math.random().toString(36).slice(2,6),start=0,log=[],stream,rec,chunks=[],exiting=false,adSub=false,score={ok:0,n:0},saveT;
 const sess=[],revs=[];
 const LS={get(k){try{return JSON.parse(localStorage.getItem(k)||"{}")}catch(e){return{}}},put(k,o){try{localStorage.setItem(k,JSON.stringify(o))}catch(e){}}};
@@ -127,15 +129,15 @@ const m=window.MediaRecorder&&MediaRecorder.isTypeSupported("video/webm;codecs=v
 rec=m?new MediaRecorder(stream,{mimeType:m}):new MediaRecorder(stream);rec.ondataavailable=e=>e.data.size&&chunks.push(e.data);rec.start(4000);
 $("#rec").classList.add("on");stream.getVideoTracks()[0].onended=()=>{if(exiting)return;$("#rec").classList.remove("on");$("#ovLock").classList.add("on");L("stop_share","Học sinh dừng chia sẻ màn hình")}}
 $("#bRe").onclick=async()=>{try{await share();$("#ovLock").classList.remove("on");L("reshare")}catch(e){}};
-$("#bGo").onclick=async()=>{const n=$("#inName").value.trim();if(!n)return $("#stMsg").textContent="Hãy nhập tên nhé.";try{await share()}catch(e){return $("#stMsg").textContent="Chưa bật được quay màn hình ("+(e.name||"lỗi")+": "+String(e.message||"").slice(0,90)+"). Hãy bấm lại và chọn Chia sẻ. Nếu vẫn lỗi, mở trang bằng Chrome/Edge trên máy tính."}
+$("#bGo").onclick=async()=>{const n=$("#inName").value.trim();if(!n)return $("#stMsg").textContent="Hãy nhập tên nhé.";if(MOB){if(!$("#inMob").checked)return $("#stMsg").textContent="Hãy bật quay màn hình của điện thoại rồi tick xác nhận.";L("mobile_builtin_recorder","Học sinh xác nhận đã bật quay màn hình có sẵn của điện thoại")}else try{await share()}catch(e){return $("#stMsg").textContent="Chưa bật được quay màn hình ("+(e.name||"lỗi")+": "+String(e.message||"").slice(0,90)+"). Hãy bấm lại và chọn Chia sẻ. Nếu vẫn lỗi, mở trang bằng Chrome/Edge trên máy tính."}
 name=n;start=Date.now();$("#who").textContent="👤 "+n;$("#ovStart").classList.remove("on");$("#app").classList.remove("hide");L("enter","Bắt đầu học");save();show("learn")};
 addEventListener("beforeunload",e=>{if(start&&!exiting){e.preventDefault();e.returnValue=""}});
 document.addEventListener("visibilitychange",()=>start&&L(document.hidden?"leave_tab":"back_tab",document.hidden?"Rời tab":"Quay lại tab"));
 $("#bExit").onclick=()=>$("#ovExit").classList.add("on");$("#bNo").onclick=()=>$("#ovExit").classList.remove("on");
 $("#bYes").onclick=async()=>{exiting=true;$("#ovExit").classList.remove("on");$("#ovBye").classList.add("on");L("exit","Xác nhận thoát");
-let vid="";try{await new Promise(r=>{rec.onstop=r;rec.state!=="inactive"?rec.stop():r()});stream.getTracks().forEach(t=>t.stop());$("#rec").classList.remove("on");
+let vid="";try{if(rec){await new Promise(r=>{rec.onstop=r;rec.state!=="inactive"?rec.stop():r()});stream.getTracks().forEach(t=>t.stop())}$("#rec").classList.remove("on");
 const b=new Blob(chunks,{type:"video/webm"});if(b.size){dl(b,"quay-man-hinh-"+name+".webm");vid="local"}}catch(e){L("upload_fail",String(e.message||e))}
-await save({end:Date.now(),status:vid?"done":"done_novideo",video:vid});dl(new Blob([JSON.stringify({name,start,end:Date.now(),score,log,reviews:Object.values(LS.get("reviews")).filter(r=>r.sid===sid)},null,1)],{type:"application/json"}),"nhat-ky-"+name+".json");$("#byeT").textContent="Đã lưu video và nhật ký ✅";$("#byeM").textContent="Cảm ơn "+name+"! Hãy gửi 2 file vừa tải về (video .webm và nhật ký .json) cho giáo viên."};
+await save({end:Date.now(),status:vid?"done":"done_novideo",video:vid});dl(new Blob([JSON.stringify({name,start,end:Date.now(),score,log,reviews:Object.values(LS.get("reviews")).filter(r=>r.sid===sid)},null,1)],{type:"application/json"}),"nhat-ky-"+name+".json");$("#byeT").textContent="Đã lưu video và nhật ký ✅";$("#byeM").textContent=MOB?"Cảm ơn "+name+"! Hãy DỪNG quay màn hình của điện thoại, rồi gửi video đó cùng file nhật ký .json vừa tải về cho giáo viên.":"Cảm ơn "+name+"! Hãy gửi 2 file vừa tải về (video .webm và nhật ký .json) cho giáo viên."};
 
 /* ---------- App ---------- */
 const TABS=[["learn","📖 Bài học"],["quiz","🎯 Luyện tập"],["lab","✍️ Sáng tác"],["rate","⭐ Đánh giá"]];
